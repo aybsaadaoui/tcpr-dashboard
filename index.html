@@ -99,7 +99,25 @@ h2{margin:8px 0 -6px;font:600 15px var(--display);letter-spacing:.14em;text-tran
 .warnbox{font-size:13px;color:var(--warn);border:1px solid var(--warn);border-radius:10px;padding:8px 10px}
 .errbox{font-size:13px;color:var(--bad);border:1px solid var(--bad);border-radius:10px;padding:8px 10px}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
-nav .in{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
+nav .in{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr)}
+/* instant booking */
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:7px 10px;font-weight:600;font-size:14px;line-height:1.15;text-align:center;min-width:52px}
+.chips button small{display:block;font-size:11px;font-weight:500;color:var(--muted)}
+.chips button[aria-pressed="true"]{background:var(--court);color:var(--court-ink);border-color:var(--court)}
+.chips button[aria-pressed="true"] small{color:inherit;opacity:.85}
+.hours{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.hours button{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 4px;font-weight:700;font-family:var(--display);font-size:20px;line-height:1.05}
+.hours button small{display:block;font:500 11px var(--body);color:var(--muted)}
+.hours button.pk{box-shadow:inset 0 -3px 0 var(--clay)}
+.hours button.nofree{opacity:.45}
+.hours button:disabled{opacity:.25}
+.hours button[aria-pressed="true"]{background:var(--ball);color:var(--ball-ink);border-color:var(--ball)}
+.hours button[aria-pressed="true"] small{color:inherit}
+.req{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;padding:11px 14px;border-top:1px solid var(--line);font-size:14px}
+.req:first-child{border-top:0}
+.spin{width:12px;height:12px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--court);animation:sp 1s linear infinite;margin-top:4px}
+@keyframes sp{to{transform:rotate(360deg)}}
 /* calendar */
 .calbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .calbar .title{flex:1 1 auto;min-width:0;font:700 22px/1.1 var(--display);text-transform:uppercase;letter-spacing:.02em}
@@ -163,12 +181,14 @@ ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
   <main id="v-setup" class="view" hidden></main>
   <main id="v-summary" class="view"></main>
   <main id="v-calendar" class="view" hidden></main>
+  <main id="v-book" class="view" hidden></main>
   <main id="v-accounts" class="view" hidden></main>
   <main id="v-settings" class="view" hidden></main>
 </div>
 <nav id="nav" hidden><div class="in" role="tablist">
   <button class="tab" data-tab="summary" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Bookings</button>
   <button class="tab" data-tab="calendar" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2"/></svg>Calendar</button>
+  <button class="tab" data-tab="book" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2.5 5 13.5h6l-1 8 8-11h-6z"/></svg>Book</button>
   <button class="tab" data-tab="accounts" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.8c1.6.8 2.6 2.6 3 5.2"/></svg>Accounts</button>
   <button class="tab" data-tab="settings" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</button>
 </div></nav>
@@ -277,13 +297,13 @@ function newId(){const a="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";let s="A";for(let i=
 function render(){
   const ready=!!(settings.token&&config);
   $("#nav").hidden=!ready;
-  ["setup","summary","calendar","accounts","settings"].forEach(v=>$("#v-"+v).hidden=ready?v!==tab:v!=="setup");
+  ["setup","summary","calendar","book","accounts","settings"].forEach(v=>$("#v-"+v).hidden=ready?v!==tab:v!=="setup");
   document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.tab===tab)));
   if(!ready){renderSetup();$("#runinfo").textContent="";return}
   const lr=status.last_run;
   const live=runs.find(r=>r.status!=="completed");
   $("#runinfo").innerHTML=live?"Robot running…":(lr?"Last check<br>"+esc(ago(lr.t)):"Not run yet");
-  renderSummary();renderCalendar();renderAccounts();renderSettings();
+  renderSummary();renderCalendar();renderBook();renderAccounts();renderSettings();
 }
 function renderSetup(){
   $("#v-setup").innerHTML=`<div class="card" style="display:flex;flex-direction:column;gap:14px">
@@ -359,7 +379,7 @@ function renderSettings(){
       :`<p style="margin:0" class="muted">No alert channel yet.</p><button class="btn primary" data-act="new-topic">Create alert channel</button>`}
   </div>
   <h2>Robot</h2><div class="card" style="display:flex;flex-direction:column;gap:10px">
-    <div class="small">Books every night at 00:30 for the day that opens, and checks again at 7h, 11h, 15h and 19h for courts that free up.</div>
+    <div class="small">Books every night at 00:30 for the day that opens, and checks every hour from about 7h to 22h for courts that free up.</div>
     <div class="small muted">Recent runs:</div>
     ${runs.length?runs.map(r=>`<div class="small">${esc(new Date(r.created_at).toLocaleString("fr-FR",{weekday:"short",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}))} · ${esc(r.status==="completed"?(r.conclusion==="success"?"OK":r.conclusion):"running")}</div>`).join(""):`<div class="small muted">None yet.</div>`}
     <div class="actions"><button class="btn" data-act="reload">Reload data</button></div>
@@ -448,6 +468,55 @@ function renderCalendar(){
   el.innerHTML=h;
 }
 
+/* ---------- instant booking ---------- */
+let bk={account:null,day:null,type:"any",hour:null,partner:null}, bkPoll=null;
+function bkDays(){const t=new Date();return [0,1,2,3,4].map(i=>new Date(t.getFullYear(),t.getMonth(),t.getDate()+i))}
+function renderBook(){
+  const el=$("#v-book");if(!el)return;
+  const accs=config.accounts||[];
+  if(!accs.length){el.innerHTML=`<div class="card empty"><h3>No accounts yet</h3><p>Add an account in the Accounts tab first.</p></div>`;return}
+  if(!accs.some(a=>a.id===bk.account)){bk.account=accs[0].id;bk.partner=null}
+  const acc=accs.find(a=>a.id===bk.account);
+  if(bk.partner===null)bk.partner=acc.partner||"";
+  const days=bkDays(), todayK=isoD(days[0]), now=new Date();
+  if(!bk.day||!days.some(d=>isoD(d)===bk.day))bk.day=todayK;
+  const dSel=pDate(bk.day);
+  if(bk.hour!==null&&bk.day===todayK&&bk.hour<=now.getHours())bk.hour=null;
+  const av=status.availability||{}, avDay=(av.days||{})[bk.day]||null;
+  const mine=((status.accounts||{})[acc.id]||{}).bookings||[];
+  const upcoming=mine.filter(b=>{const d=pDate(b.date);d.setHours(b.hour);return d>now});
+  const sameDay=mine.find(b=>b.date===bk.day);
+  const peakHeld=upcoming.some(b=>isPeak(pDate(b.date),b.hour));
+  const block=[];
+  if(sameDay)block.push(`${acc.label} already plays this day (${sameDay.hour}h ${sameDay.court}). Only 1 booking per day.`);
+  if(upcoming.length>=2)block.push(`${acc.label} already holds 2 bookings. One must be played or cancelled first.`);
+  if(bk.hour!==null&&isPeak(dSel,bk.hour)&&peakHeld)block.push(`${acc.label} already holds a peak booking (17h+ or weekend). Pick an off-peak hour.`);
+  const freeN=h=>{const x=avDay&&avDay[h];if(!x)return null;return bk.type==="couvert"?x.couvert:bk.type==="exterieur"?x.exterieur:x.couvert+x.exterieur};
+  const hours=HOURS.map(h=>{const past=bk.day===todayK&&h<=now.getHours();const n=freeN(h);
+    return `<button data-bk-hour="${h}" class="${isPeak(dSel,h)?"pk":""}${n===0?" nofree":""}" aria-pressed="${bk.hour===h}"${past?" disabled":""}>${h}h<small>${past?"passed":n===null?"–":n===0?"full":n+" free"}</small></button>`}).join("");
+  const reqs=(config.requests||[]).slice().sort((a,b)=>b.t.localeCompare(a.t)).slice(0,6);
+  const canGo=bk.hour!==null&&!block.length&&bk.partner.trim();
+  el.innerHTML=`
+  <div class="f"><label for="bk-acc">Account</label><select id="bk-acc">${accs.map(a=>`<option value="${esc(a.id)}"${a.id===acc.id?" selected":""}>${esc(a.label)} (${esc(a.username)})</option>`).join("")}</select></div>
+  <div class="f"><label for="bk-partner">Partner</label><input id="bk-partner" value="${esc(bk.partner)}" placeholder="As in the account's partner list"></div>
+  <div class="f"><label>Day</label><div class="chips">${days.map(d=>{const k=isoD(d);return `<button data-bk-day="${k}" aria-pressed="${k===bk.day}">${k===todayK?"Today":DSHORT[d.getDay()]}<small>${d.getDate()} ${MONTHS[d.getMonth()]}</small></button>`}).join("")}</div></div>
+  <div class="f"><label>Court</label><div class="chips">${TYPES.map(([k,l])=>`<button data-bk-type="${k}" aria-pressed="${bk.type===k}">${k==="any"?"Either":l}</button>`).join("")}</div></div>
+  <div class="f"><label>Time (1 hour)</label><div class="hours">${hours}</div>
+    <span class="hint">${av.t?`Free courts as of ${esc(ago(av.t))}. Peak hours are underlined.`:"Free-court counts appear after the robot's next check."} <button class="btn" data-act="bk-refresh" style="padding:4px 10px;font-size:13px;margin-left:4px">Refresh</button></span></div>
+  ${block.length?`<div class="warnbox">${block.map(esc).join("<br>")}</div>`:""}
+  <button class="btn primary" data-act="bk-go"${canGo?"":" disabled"}>${bk.hour===null?"Pick a time":`Book ${bk.day===todayK?"today":DSHORT[dSel.getDay()]+" "+dSel.getDate()} · ${bk.hour}h for ${esc(acc.label)}`}</button>
+  <p class="small muted" style="margin:0">The robot books it within 1–2 minutes and picks the court nearest your other bookings.</p>
+  ${reqs.length?`<h2>Requests</h2><div class="list">${reqs.map(r=>{const res=(status.requests||{})[r.id];const d=pDate(r.date);const old=Date.now()-new Date(r.t)>10*60000;
+    return `<div class="req">${res?`<span class="dot ${res.ok?"booked":"alert"}"></span>`:(old?`<span class="dot error"></span>`:`<span class="spin"></span>`)}
+      <div><div class="t">${esc(accLabel(r.account))} · ${DSHORT[d.getDay()]} ${d.getDate()} · ${r.hour}h · ${esc(r.type==="any"?"Either":typeLabel(r.type))}</div>
+      <div class="small ${res&&res.ok?"":"muted"}">${res?esc((res.ok?"Booked: ":"")+res.text):old?"No answer from the robot yet. Check Settings → Recent runs.":"Waiting for the robot…"}</div></div></div>`}).join("")}</div>`:""}`;
+}
+function pollFor(reqId,ms){
+  clearInterval(bkPoll);const until=Date.now()+ms;
+  bkPoll=setInterval(async()=>{try{await loadAll();render()}catch(e){}
+    if(Date.now()>until||(reqId&&(status.requests||{})[reqId])){clearInterval(bkPoll);if(reqId&&(status.requests||{})[reqId])toast((status.requests[reqId].ok?"Booked: ":"Not booked: ")+status.requests[reqId].text)}},20000);
+}
+
 /* ---------- account editor ---------- */
 let editing=null;
 function openSheet(h){$("#sheet-in").innerHTML='<div class="grab"></div>'+h;$("#sheet").classList.add("on");$("#scrim").classList.add("on");$("#sheet").scrollTop=0}
@@ -498,6 +567,9 @@ document.addEventListener("click",async ev=>{
   const b=ev.target.closest("button");if(!b)return;
   if(b.dataset.tab){tab=b.dataset.tab;render();window.scrollTo(0,0);return}
   if(b.dataset.edit){openEditor(config.accounts.find(a=>a.id===b.dataset.edit));return}
+  if(b.dataset.bkDay){bk.day=b.dataset.bkDay;renderBook();return}
+  if(b.dataset.bkType){bk.type=b.dataset.bkType;renderBook();return}
+  if(b.dataset.bkHour){bk.hour=+b.dataset.bkHour;renderBook();return}
   if(b.dataset.calMode){calMode=b.dataset.calMode;renderCalendar();return}
   if(b.dataset.calDay){calSel=b.dataset.calDay;if(calMode==="month"){const d=pDate(calSel);if(d.getMonth()!==calRef.getMonth())calRef=new Date(d.getFullYear(),d.getMonth(),1)}renderCalendar();return}
   if(b.dataset.calNav!==undefined){const n=+b.dataset.calNav;
@@ -543,6 +615,17 @@ document.addEventListener("click",async ev=>{
         closeSheet();toast("Account deleted");render();
       });
       break;}
+    case "bk-go":{
+      const r={id:"R"+Date.now().toString(36),account:bk.account,date:bk.day,hour:bk.hour,type:bk.type,partner:bk.partner.trim(),t:new Date().toISOString()};
+      const keep=Date.now()-2*86400000;
+      await busy(b,async()=>{
+        config.requests=(config.requests||[]).filter(x=>new Date(x.t).getTime()>keep).concat([r]);
+        await saveConfig(`Instant booking ${r.date} ${r.hour}h`);
+        await runRobot("now");
+      });
+      bk.hour=null;toast("Sent to the robot. Usually 1–2 minutes.");render();pollFor(r.id,8*60000);
+      break;}
+    case "bk-refresh": await busy(b,async()=>{await runRobot("sync");toast("Checking free courts… about 2 minutes.");pollFor(null,3*60000)}); break;
     case "run-sync": await busy(b,async()=>{await runRobot("sync");toast("Robot started. Results in 1–2 minutes.");setTimeout(()=>reload(true),90000)}); break;
     case "reload": await busy(b,()=>reload()); break;
     case "new-topic":{
@@ -555,7 +638,11 @@ document.addEventListener("click",async ev=>{
       settings.token="";saveSettings();config=null;render();break;
   }}catch(e){toast(e.message||"Something went wrong");console.error(e)}
 });
-document.addEventListener("change",e=>{if(e.target.closest("#plan"))refreshWarn()});
+document.addEventListener("change",e=>{
+  if(e.target.closest("#plan"))refreshWarn();
+  if(e.target.id==="bk-acc"){bk.account=e.target.value;bk.partner=null;renderBook()}
+});
+document.addEventListener("input",e=>{if(e.target.id==="bk-partner"){bk.partner=e.target.value;const g=document.querySelector('[data-act="bk-go"]');if(g)g.disabled=!(bk.hour!==null&&bk.partner.trim()&&!document.querySelector("#v-book .warnbox"))}});
 $("#scrim").addEventListener("click",closeSheet);
 async function reload(quiet){try{await loadAll();render();if(!quiet)toast("Up to date")}catch(e){toast(e.message)}}
 
