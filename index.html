@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Courts TCPR">
+<title>TCPR Court Robot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/tweetnacl@1.0.3/nacl-fast.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tweetnacl-sealedbox-js@1.2.0/sealedbox.web.js"></script>
+<style>
+/* Layout: one-column phone app, sticky header, fixed bottom tabs, slide-up sheet for editing */
+:root{
+  --bg:#eef2f5; --surface:#fff; --surface-2:#e3e9ef; --line:#d3dbe3;
+  --fg:#0f1d2b; --muted:#5b6b7b;
+  --court:#1d4e89; --court-ink:#fff; --clay:#b8562e;
+  --ball:#d7f04a; --ball-ink:#1a2400;
+  --ok:#1f8a55; --warn:#b97a00; --bad:#c23b3b;
+  --display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --r:14px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#0a121b; --surface:#121d29; --surface-2:#1a2736; --line:#26364a;
+  --fg:#e7eef5; --muted:#91a2b4; --court:#2c64a8; --clay:#d9774b;
+  --ok:#45c07f; --warn:#e3a62a; --bad:#ef6b6b; color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--fg);font:15px/1.45 var(--body);-webkit-tap-highlight-color:transparent;
+  padding-top:env(safe-area-inset-top,0px)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--ball);outline-offset:2px}
+[hidden]{display:none!important}
+.app{max-width:560px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-right,0px)) calc(90px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:6}
+.brand{display:flex;gap:10px;align-items:center}
+.brand h1{margin:0;font:700 23px/1 var(--display);text-transform:uppercase;letter-spacing:.02em}
+.brand small{display:block;font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-top:3px}
+.runinfo{font-size:12px;color:var(--muted);text-align:right}
+.view{display:flex;flex-direction:column;gap:16px}
+h2{margin:8px 0 -6px;font:600 15px var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.tile .k{font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.tile .v{font:700 38px/1.05 var(--display);font-variant-numeric:tabular-nums}
+.tile .v small{font-size:15px;color:var(--muted);font-weight:600;margin-left:4px}
+.list{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 14px;border-top:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left}
+.row:first-child{border-top:0}
+.date{text-align:center;font-family:var(--display);line-height:1}
+.date .d{font-size:25px;font-weight:700}
+.date .m{font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.t{font-weight:600;font-variant-numeric:tabular-nums}
+.s{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;padding:3px 8px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.pill.on{color:var(--ok)} .pill.off{color:var(--muted)} .pill.peak{color:var(--clay)} .pill.offpeak{color:var(--court)}
+.pill.couvert{color:var(--court)} .pill.exterieur{color:var(--clay)}
+.event{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;padding:10px 14px;border-top:1px solid var(--line);font-size:14px}
+.event:first-child{border-top:0}
+.dot{width:9px;height:9px;border-radius:50%;margin-top:6px;background:var(--muted)}
+.dot.booked{background:var(--ok)} .dot.alert{background:var(--warn)} .dot.error{background:var(--bad)}
+.event .when{font-size:12px;color:var(--muted)}
+.btn{border:0;border-radius:12px;padding:11px 16px;font-weight:600;background:var(--surface-2)}
+.btn.primary{background:var(--ball);color:var(--ball-ink)}
+.btn.blue{background:var(--court);color:var(--court-ink)}
+.btn.danger{background:transparent;color:var(--bad);border:1px solid var(--bad)}
+.btn.danger.armed{background:var(--bad);color:#fff}
+.btn:disabled{opacity:.5}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+.actions .btn{flex:1 1 140px}
+.acc{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:13px 14px;border-top:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left}
+.acc:first-child{border-top:0}
+.acc .name{font:700 20px/1.1 var(--display);text-transform:uppercase;letter-spacing:.02em}
+.acc .plan{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.chip{font-size:12px;font-weight:600;padding:3px 8px;border-radius:8px;background:var(--surface-2)}
+.chip.couvert{box-shadow:inset 3px 0 0 var(--court)} .chip.exterieur{box-shadow:inset 3px 0 0 var(--clay)}
+.muted{color:var(--muted)} .small{font-size:13px}
+.empty{text-align:center;padding:24px 18px;display:flex;flex-direction:column;gap:10px;align-items:center}
+.empty h3{margin:0;font:700 22px var(--display);text-transform:uppercase}
+.empty p{margin:0;color:var(--muted);max-width:36ch}
+.f{display:flex;flex-direction:column;gap:5px;min-width:0}
+.f label{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.f input,.f select{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 11px;font-size:16px;min-width:0}
+.f .hint{font-size:12px;color:var(--muted)}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.full{grid-column:1/-1}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0}
+.switch input{width:48px;height:28px;accent-color:var(--ok)}
+.planrow{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr) minmax(0,1.3fr) 40px;gap:8px;align-items:center}
+.planrow select{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 6px;font-size:16px;min-width:0}
+.planrow .x{border:0;background:none;color:var(--bad);font-size:22px;line-height:1}
+.warnbox{font-size:13px;color:var(--warn);border:1px solid var(--warn);border-radius:10px;padding:8px 10px}
+.errbox{font-size:13px;color:var(--bad);border:1px solid var(--bad);border-radius:10px;padding:8px 10px}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav .in{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr)}
+.tab{border:0;background:none;padding:10px 0 9px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;color:var(--muted)}
+.tab svg{width:22px;height:22px}
+.tab[aria-selected="true"]{color:var(--court)}
+@media (prefers-color-scheme: dark){.tab[aria-selected="true"]{color:var(--ball)}}
+.scrim{position:fixed;inset:0;background:rgba(5,12,20,.5);z-index:30;opacity:0;pointer-events:none;transition:opacity .2s}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:31;max-height:94%;overflow-y:auto;background:var(--surface);border-radius:20px 20px 0 0;transform:translateY(102%);transition:transform .25s ease;
+  padding:8px max(16px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.sheet.on{transform:none}
+.sheet .in{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 0}
+.sheet h3{margin:0;font:700 26px var(--display);text-transform:uppercase}
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) translateY(16px);background:var(--fg);color:var(--bg);padding:9px 16px;border-radius:999px;font-size:14px;opacity:0;transition:all .2s;z-index:40;pointer-events:none;max-width:calc(100% - 32px);text-align:center}
+.toast.on{opacity:1;transform:translateX(-50%)}
+code{font-size:13px;background:var(--surface-2);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <svg width="32" height="32" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill="#d7f04a"/><path d="M6 8c5 4 5 14 0 18M28 8c-5 4-5 14 0 18" fill="none" stroke="#1a2400" stroke-width="1.8" opacity=".55"/></svg>
+      <div><h1>Court Robot</h1><small>TCPR · Premier Service</small></div>
+    </div>
+    <div class="runinfo" id="runinfo"></div>
+  </header>
+  <main id="v-setup" class="view" hidden></main>
+  <main id="v-summary" class="view"></main>
+  <main id="v-accounts" class="view" hidden></main>
+  <main id="v-settings" class="view" hidden></main>
+</div>
+<nav id="nav" hidden><div class="in" role="tablist">
+  <button class="tab" data-tab="summary" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Bookings</button>
+  <button class="tab" data-tab="accounts" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.8c1.6.8 2.6 2.6 3 5.2"/></svg>Accounts</button>
+  <button class="tab" data-tab="settings" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</button>
+</div></nav>
+<div class="scrim" id="scrim"></div>
+<section class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="in" id="sheet-in"></div></section>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const DAYS=[["mon","Lundi"],["tue","Mardi"],["wed","Mercredi"],["thu","Jeudi"],["fri","Vendredi"],["sat","Samedi"],["sun","Dimanche"]];
+const DSHORT=["Dim","Lun","Mar","Mer","Jeu","Ven","Sam"];
+const MONTHS=["janv","févr","mars","avr","mai","juin","juil","août","sept","oct","nov","déc"];
+const TYPES=[["couvert","Couvert"],["exterieur","Extérieur"],["any","Couvert ou Ext."]];
+const HOURS=Array.from({length:16},(_,i)=>i+7);
+
+/* ---------- local settings (this phone only) ---------- */
+const LS="tcpr-robot-settings";
+let settings={repo:"aybsaadaoui/tcpr-robot",token:""};
+try{Object.assign(settings,JSON.parse(localStorage.getItem(LS)||"{}"))}catch(e){}
+function saveSettings(){try{localStorage.setItem(LS,JSON.stringify(settings))}catch(e){}}
+
+let config=null, configSha=null, status={}, runs=[], tab="summary";
+
+/* ---------- GitHub API ---------- */
+async function gh(path,opts={}){
+  const r=await fetch("https://api.github.com/repos/"+settings.repo+path,{...opts,headers:{
+    "Authorization":"Bearer "+settings.token,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28",...(opts.body?{"Content-Type":"application/json"}:{})}});
+  if(!r.ok){let m="";try{m=(await r.json()).message}catch(e){}const err=new Error(m||("GitHub error "+r.status));err.status=r.status;throw err}
+  return r.status===204?null:r.json();
+}
+const b64dec=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g,"")),c=>c.charCodeAt(0)));
+const b64enc=s=>{const b=new TextEncoder().encode(s);let o="";b.forEach(x=>o+=String.fromCharCode(x));return btoa(o)};
+async function readFile(p){const j=await gh("/contents/"+p);return {data:JSON.parse(b64dec(j.content)),sha:j.sha}}
+async function loadAll(){
+  const [c,s,r]=await Promise.all([readFile("config.json"),readFile("status.json").catch(()=>({data:{}})),gh("/actions/runs?per_page=6").catch(()=>({workflow_runs:[]}))]);
+  config=c.data;configSha=c.sha;config.accounts=config.accounts||[];status=s.data||{};runs=r.workflow_runs||[];
+}
+async function saveConfig(msg){
+  const body=JSON.stringify(config,null,1)+"\n";
+  try{const j=await gh("/contents/config.json",{method:"PUT",body:JSON.stringify({message:msg,content:b64enc(body),sha:configSha})});configSha=j.content.sha}
+  catch(e){if(e.status===409){const c=await readFile("config.json");configSha=c.sha;const j=await gh("/contents/config.json",{method:"PUT",body:JSON.stringify({message:msg,content:b64enc(body),sha:configSha})});configSha=j.content.sha}else throw e}
+}
+async function setSecret(name,value){
+  if(!window.nacl||!window.sealedBox) throw new Error("Encryption library did not load. Check your connection and reload.");
+  const k=await gh("/actions/secrets/public-key");
+  const key=Uint8Array.from(atob(k.key),c=>c.charCodeAt(0));
+  const sealed=window.sealedBox.seal(new TextEncoder().encode(value),key);
+  let o="";sealed.forEach(x=>o+=String.fromCharCode(x));
+  await gh("/actions/secrets/"+name,{method:"PUT",body:JSON.stringify({encrypted_value:btoa(o),key_id:k.key_id})});
+}
+async function runRobot(mode){
+  await gh("/actions/workflows/robot.yml/dispatches",{method:"POST",body:JSON.stringify({ref:"main",inputs:{mode}})});
+}
+
+/* ---------- Premier Service password hash (same MD5 as the club site) ---------- */
+function MD5(str){
+  function rhex(n){let s="",h="0123456789abcdef";for(let j=0;j<=3;j++)s+=h.charAt((n>>(j*8+4))&15)+h.charAt((n>>(j*8))&15);return s}
+  function add(x,y){const l=(x&0xFFFF)+(y&0xFFFF);return(((x>>16)+(y>>16)+(l>>16))<<16)|(l&0xFFFF)}
+  function rol(n,c){return(n<<c)|(n>>>(32-c))}
+  function cmn(q,a,b,x,s,t){return add(rol(add(add(a,q),add(x,t)),s),b)}
+  function ff(a,b,c,d,x,s,t){return cmn((b&c)|((~b)&d),a,b,x,s,t)}
+  function gg(a,b,c,d,x,s,t){return cmn((b&d)|(c&(~d)),a,b,x,s,t)}
+  function hh(a,b,c,d,x,s,t){return cmn(b^c^d,a,b,x,s,t)}
+  function ii(a,b,c,d,x,s,t){return cmn(c^(b|(~d)),a,b,x,s,t)}
+  const nblk=((str.length+8)>>6)+1,x=new Array(nblk*16).fill(0);let i;
+  for(i=0;i<str.length;i++)x[i>>2]|=str.charCodeAt(i)<<((i%4)*8);
+  x[i>>2]|=0x80<<((i%4)*8);x[nblk*16-2]=str.length*8;
+  let a=1732584193,b=-271733879,c=-1732584194,d=271733878;
+  for(i=0;i<x.length;i+=16){const oa=a,ob=b,oc=c,od=d;
+    a=ff(a,b,c,d,x[i],7,-680876936);d=ff(d,a,b,c,x[i+1],12,-389564586);c=ff(c,d,a,b,x[i+2],17,606105819);b=ff(b,c,d,a,x[i+3],22,-1044525330);
+    a=ff(a,b,c,d,x[i+4],7,-176418897);d=ff(d,a,b,c,x[i+5],12,1200080426);c=ff(c,d,a,b,x[i+6],17,-1473231341);b=ff(b,c,d,a,x[i+7],22,-45705983);
+    a=ff(a,b,c,d,x[i+8],7,1770035416);d=ff(d,a,b,c,x[i+9],12,-1958414417);c=ff(c,d,a,b,x[i+10],17,-42063);b=ff(b,c,d,a,x[i+11],22,-1990404162);
+    a=ff(a,b,c,d,x[i+12],7,1804603682);d=ff(d,a,b,c,x[i+13],12,-40341101);c=ff(c,d,a,b,x[i+14],17,-1502002290);b=ff(b,c,d,a,x[i+15],22,1236535329);
+    a=gg(a,b,c,d,x[i+1],5,-165796510);d=gg(d,a,b,c,x[i+6],9,-1069501632);c=gg(c,d,a,b,x[i+11],14,643717713);b=gg(b,c,d,a,x[i],20,-373897302);
+    a=gg(a,b,c,d,x[i+5],5,-701558691);d=gg(d,a,b,c,x[i+10],9,38016083);c=gg(c,d,a,b,x[i+15],14,-660478335);b=gg(b,c,d,a,x[i+4],20,-405537848);
+    a=gg(a,b,c,d,x[i+9],5,568446438);d=gg(d,a,b,c,x[i+14],9,-1019803690);c=gg(c,d,a,b,x[i+3],14,-187363961);b=gg(b,c,d,a,x[i+8],20,1163531501);
+    a=gg(a,b,c,d,x[i+13],5,-1444681467);d=gg(d,a,b,c,x[i+2],9,-51403784);c=gg(c,d,a,b,x[i+7],14,1735328473);b=gg(b,c,d,a,x[i+12],20,-1926607734);
+    a=hh(a,b,c,d,x[i+5],4,-378558);d=hh(d,a,b,c,x[i+8],11,-2022574463);c=hh(c,d,a,b,x[i+11],16,1839030562);b=hh(b,c,d,a,x[i+14],23,-35309556);
+    a=hh(a,b,c,d,x[i+1],4,-1530992060);d=hh(d,a,b,c,x[i+4],11,1272893353);c=hh(c,d,a,b,x[i+7],16,-155497632);b=hh(b,c,d,a,x[i+10],23,-1094730640);
+    a=hh(a,b,c,d,x[i+13],4,681279174);d=hh(d,a,b,c,x[i],11,-358537222);c=hh(c,d,a,b,x[i+3],16,-722521979);b=hh(b,c,d,a,x[i+6],23,76029189);
+    a=hh(a,b,c,d,x[i+9],4,-640364487);d=hh(d,a,b,c,x[i+12],11,-421815835);c=hh(c,d,a,b,x[i+15],16,530742520);b=hh(b,c,d,a,x[i+2],23,-995338651);
+    a=ii(a,b,c,d,x[i],6,-198630844);d=ii(d,a,b,c,x[i+7],10,1126891415);c=ii(c,d,a,b,x[i+14],15,-1416354905);b=ii(b,c,d,a,x[i+5],21,-57434055);
+    a=ii(a,b,c,d,x[i+12],6,1700485571);d=ii(d,a,b,c,x[i+3],10,-1894986606);c=ii(c,d,a,b,x[i+10],15,-1051523);b=ii(b,c,d,a,x[i+1],21,-2054922799);
+    a=ii(a,b,c,d,x[i+8],6,1873313359);d=ii(d,a,b,c,x[i+15],10,-30611744);c=ii(c,d,a,b,x[i+6],15,-1560198380);b=ii(b,c,d,a,x[i+13],21,1309151649);
+    a=ii(a,b,c,d,x[i+4],6,-145523070);d=ii(d,a,b,c,x[i+11],10,-1120210379);c=ii(c,d,a,b,x[i+2],15,718787259);b=ii(b,c,d,a,x[i+9],21,-343485551);
+    a=add(a,oa);b=add(b,ob);c=add(c,oc);d=add(d,od)}
+  return rhex(a)+rhex(b)+rhex(c)+rhex(d);
+}
+const psHash=(user,pass)=>MD5(pass.toUpperCase()+user.toUpperCase());
+
+/* ---------- helpers ---------- */
+function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("on"),2600)}
+const pDate=s=>{const [y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
+const isPeak=(date,h)=>{const w=date.getDay();return w===0||w===6||h>=17};
+function startOfWeek(d){const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));return x}
+function ago(iso){if(!iso)return"never";const m=Math.round((Date.now()-new Date(iso))/60000);if(m<1)return"just now";if(m<60)return m+" min ago";const h=Math.round(m/60);if(h<24)return h+" h ago";return Math.round(h/24)+" d ago"}
+function accLabel(id){const a=(config.accounts||[]).find(x=>x.id===id);return a?a.label:((status.accounts||{})[id]||{}).label||id}
+function typeLabel(t){return (TYPES.find(x=>x[0]===t)||TYPES[2])[1]}
+function dayLabel(k){return (DAYS.find(x=>x[0]===k)||["",""])[1]}
+function newId(){const a="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";let s="A";for(let i=0;i<6;i++)s+=a[Math.floor(Math.random()*a.length)];return s}
+
+/* ---------- render ---------- */
+function render(){
+  const ready=!!(settings.token&&config);
+  $("#nav").hidden=!ready;
+  ["setup","summary","accounts","settings"].forEach(v=>$("#v-"+v).hidden=ready?v!==tab:v!=="setup");
+  document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.tab===tab)));
+  if(!ready){renderSetup();$("#runinfo").textContent="";return}
+  const lr=status.last_run;
+  const live=runs.find(r=>r.status!=="completed");
+  $("#runinfo").innerHTML=live?"Robot running…":(lr?"Last check<br>"+esc(ago(lr.t)):"Not run yet");
+  renderSummary();renderAccounts();renderSettings();
+}
+function renderSetup(){
+  $("#v-setup").innerHTML=`<div class="card" style="display:flex;flex-direction:column;gap:14px">
+    <h3 style="margin:0;font:700 24px var(--display);text-transform:uppercase">Connect this phone</h3>
+    <p class="muted" style="margin:0">Paste the GitHub key you created during setup. It is stored only on this phone.</p>
+    <div class="f"><label for="s-repo">Robot repository</label><input id="s-repo" value="${esc(settings.repo)}" autocapitalize="off" autocorrect="off"></div>
+    <div class="f"><label for="s-token">GitHub key (token)</label><input id="s-token" type="password" value="" placeholder="github_pat_…" autocapitalize="off" autocorrect="off"></div>
+    <div id="s-err" class="errbox" hidden></div>
+    <button class="btn primary" data-act="connect">Connect</button></div>`;
+}
+function bookingsAll(){
+  const out=[];const acc=status.accounts||{};
+  Object.keys(acc).forEach(id=>(acc[id].bookings||[]).forEach(b=>out.push({...b,account:id})));
+  return out.sort((a,b)=>(a.date+String(a.hour).padStart(2,"0")).localeCompare(b.date+String(b.hour).padStart(2,"0")));
+}
+function renderSummary(){
+  const now=new Date(), today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  const wk0=startOfWeek(now), wk1=new Date(wk0);wk1.setDate(wk1.getDate()+7);
+  const m0=new Date(now.getFullYear(),now.getMonth(),1), m1=new Date(now.getFullYear(),now.getMonth()+1,1);
+  const hist=Object.values(status.history||{});
+  const inR=(h,a,b)=>{const d=pDate(h.date);return d>=a&&d<b};
+  const week=hist.filter(h=>inR(h,wk0,wk1)), month=hist.filter(h=>inR(h,m0,m1));
+  const upcoming=bookingsAll().filter(b=>{const d=pDate(b.date);d.setHours(b.hour);return d>=new Date(now.getTime()-3600000)});
+  const perAcc=(arr)=>{const m={};arr.forEach(h=>m[h.account]=(m[h.account]||0)+1);return m};
+  const wA=perAcc(week), mA=perAcc(month);
+  const events=(status.events||[]).filter(e=>Date.now()-new Date(e.t)<10*86400000).slice(0,12);
+  const alerts=events.filter(e=>e.kind!=="booked");
+  let h=`<div class="tiles">
+    <div class="tile"><div class="k">This week</div><div class="v">${week.length}<small>courts</small></div></div>
+    <div class="tile"><div class="k">${MONTHS[now.getMonth()]} ${now.getFullYear()}</div><div class="v">${month.length}<small>courts</small></div></div></div>`;
+  h+=`<div class="actions"><button class="btn blue" data-act="run-sync">Check &amp; book now</button></div>`;
+  h+=`<h2>Coming up</h2>`;
+  if(upcoming.length){
+    h+=`<div class="list">${upcoming.map(b=>{const d=pDate(b.date);const pk=isPeak(d,b.hour);return `<div class="row">
+      <div class="date"><div class="d">${d.getDate()}</div><div class="m">${DSHORT[d.getDay()]}</div></div>
+      <div style="min-width:0"><div class="t">${String(b.hour).padStart(2,"0")}:${String(b.minute||0).padStart(2,"0")} · ${esc(b.court)}</div>
+      <div class="s">${esc(accLabel(b.account))} · ${esc(b.role||"")}</div></div>
+      <span class="pill ${pk?"peak":"offpeak"}">${pk?"Peak":"Off-peak"}</span></div>`}).join("")}</div>`;
+  } else h+=`<div class="card empty"><p>No bookings yet. Add an account and its weekly plan; the robot books each night at 00:30.</p></div>`;
+  if(alerts.length){
+    h+=`<h2>Alerts</h2><div class="list">${alerts.map(e=>`<div class="event"><span class="dot ${esc(e.kind)}"></span><div><div>${esc(accLabel(e.account))}: ${esc(e.text)}</div><div class="when">${esc(ago(e.t))}</div></div></div>`).join("")}</div>`;
+  }
+  const ids=(config.accounts||[]).map(a=>a.id);
+  if(ids.length){
+    h+=`<h2>Per account</h2><div class="list">${ids.map(id=>{const st=(status.accounts||{})[id]||{};const a=config.accounts.find(x=>x.id===id);
+      const up=(st.bookings||[]).filter(b=>{const d=pDate(b.date);d.setHours(b.hour);return d>now});
+      const pk=up.filter(b=>isPeak(pDate(b.date),b.hour)).length;
+      return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto">
+        <div style="min-width:0"><div class="t">${esc(a.label)}</div><div class="s">${wA[id]||0} this week · ${mA[id]||0} this month · holds ${up.length}/2${pk?" (1 peak)":""}</div>${st.error?`<div class="small" style="color:var(--bad)">${esc(st.error)}</div>`:""}</div>
+        <span class="pill ${a.active?"on":"off"}">${a.active?"On":"Off"}</span></div>`}).join("")}</div>`;
+  }
+  const booked=events.filter(e=>e.kind==="booked");
+  if(booked.length) h+=`<h2>Booked by the robot</h2><div class="list">${booked.map(e=>`<div class="event"><span class="dot booked"></span><div><div>${esc(accLabel(e.account))}: ${esc(e.text)}</div><div class="when">${esc(ago(e.t))}</div></div></div>`).join("")}</div>`;
+  $("#v-summary").innerHTML=h;
+}
+function renderAccounts(){
+  const acc=config.accounts||[];
+  let h=`<div class="actions"><button class="btn primary" data-act="add">Add an account</button></div>`;
+  if(!acc.length) h+=`<div class="card empty"><h3>No accounts yet</h3><p>Add a club member's Premier Service login, their partner and the weekly courts to book.</p></div>`;
+  else h+=`<div class="list">${acc.map(a=>`<button class="acc" data-edit="${esc(a.id)}">
+      <div style="min-width:0"><div class="name">${esc(a.label)}</div><div class="s">${esc(a.username)} · with ${esc(a.partner||"no partner")}</div></div>
+      <span class="pill ${a.active?"on":"off"}">${a.active?"On":"Off"}</span>
+      <div class="plan">${(a.plan||[]).length?(a.plan||[]).map(p=>`<span class="chip ${esc(p.type)}">${esc(dayLabel(p.day).slice(0,3))} ${p.hour}h · ${esc(typeLabel(p.type))}</span>`).join(""):`<span class="small muted">No weekly plan</span>`}</div>
+    </button>`).join("")}</div>`;
+  h+=`<p class="small muted">Club rules the robot follows: 1 booking per account per day, at most 2 held at once, of which 1 peak (17h+ or weekend). The partner must be in the account's partner list in the Premier Service app.</p>`;
+  $("#v-accounts").innerHTML=h;
+}
+function renderSettings(){
+  const topic=config.ntfy_topic||"";
+  $("#v-settings").innerHTML=`<h2>Alerts on this iPhone</h2><div class="card" style="display:flex;flex-direction:column;gap:12px">
+    ${topic?`<p style="margin:0">In the <b>ntfy</b> app, tap <b>+</b> and subscribe to:</p><p style="margin:0"><code id="topic">${esc(topic)}</code></p>
+      <div class="actions"><button class="btn" data-act="copy-topic">Copy name</button><button class="btn" data-act="test-ntfy">Send test alert</button></div>`
+      :`<p style="margin:0" class="muted">No alert channel yet.</p><button class="btn primary" data-act="new-topic">Create alert channel</button>`}
+  </div>
+  <h2>Robot</h2><div class="card" style="display:flex;flex-direction:column;gap:10px">
+    <div class="small">Books every night at 00:30 for the day that opens, and checks again at 7h, 11h, 15h and 19h for courts that free up.</div>
+    <div class="small muted">Recent runs:</div>
+    ${runs.length?runs.map(r=>`<div class="small">${esc(new Date(r.created_at).toLocaleString("fr-FR",{weekday:"short",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}))} · ${esc(r.status==="completed"?(r.conclusion==="success"?"OK":r.conclusion):"running")}</div>`).join(""):`<div class="small muted">None yet.</div>`}
+    <div class="actions"><button class="btn" data-act="reload">Reload data</button></div>
+  </div>
+  <h2>This phone</h2><div class="card" style="display:flex;flex-direction:column;gap:10px">
+    <div class="small">Connected to <code>${esc(settings.repo)}</code></div>
+    <button class="btn danger" data-act="disconnect">Disconnect this phone</button>
+  </div>`;
+}
+
+/* ---------- account editor ---------- */
+let editing=null;
+function openSheet(h){$("#sheet-in").innerHTML='<div class="grab"></div>'+h;$("#sheet").classList.add("on");$("#scrim").classList.add("on");$("#sheet").scrollTop=0}
+function closeSheet(){$("#sheet").classList.remove("on");$("#scrim").classList.remove("on");editing=null}
+function planRowHTML(p,i){
+  return `<div class="planrow" data-i="${i}">
+    <select aria-label="Day" data-k="day">${DAYS.map(([k,l])=>`<option value="${k}"${p.day===k?" selected":""}>${l}</option>`).join("")}</select>
+    <select aria-label="Hour" data-k="hour">${HOURS.map(h=>`<option value="${h}"${+p.hour===h?" selected":""}>${h}h</option>`).join("")}</select>
+    <select aria-label="Court type" data-k="type">${TYPES.map(([k,l])=>`<option value="${k}"${p.type===k?" selected":""}>${l}</option>`).join("")}</select>
+    <button class="x" data-act="rm-plan" data-i="${i}" aria-label="Remove">×</button></div>`;
+}
+function planWarnings(plan){
+  const w=[];const byDay={};plan.forEach(p=>byDay[p.day]=(byDay[p.day]||0)+1);
+  Object.entries(byDay).forEach(([d,n])=>{if(n>1)w.push(`${dayLabel(d)} has ${n} slots: only the first can be booked (1 per day).`)});
+  const peaks=plan.filter(p=>p.day==="sat"||p.day==="sun"||+p.hour>=17).length;
+  if(peaks>1)w.push(`${peaks} peak slots: the account can hold only 1 peak booking at a time, so some weeks one will be skipped.`);
+  return w;
+}
+function openEditor(acc){
+  const isNew=!acc;
+  editing=acc?JSON.parse(JSON.stringify(acc)):{id:newId(),label:"",username:"",partner:"",active:true,plan:[{day:"mon",hour:18,type:"couvert"}]};
+  const e=editing;
+  openSheet(`<h3>${isNew?"Add an account":esc(e.label)}</h3>
+    <div class="fields">
+      <div class="f full"><label for="e-label">Name shown here</label><input id="e-label" value="${esc(e.label)}" placeholder="e.g. Ayoub"></div>
+      <div class="f"><label for="e-user">Premier Service login</label><input id="e-user" value="${esc(e.username)}" autocapitalize="characters" autocorrect="off"></div>
+      <div class="f"><label for="e-pass">${isNew?"Password":"New password"}</label><input id="e-pass" type="password" placeholder="${isNew?"":"unchanged"}" autocomplete="new-password"></div>
+      <div class="f full"><label for="e-partner">Partner (as shown in the app's partner list)</label><input id="e-partner" value="${esc(e.partner)}" placeholder="e.g. Jesus PASCUZZO"></div>
+      <div class="f full switch"><label for="e-active" style="font-size:15px;text-transform:none;letter-spacing:0;color:var(--fg);font-weight:600">Robot books for this account</label><input id="e-active" type="checkbox"${e.active?" checked":""}></div>
+    </div>
+    <div class="f"><label>Weekly courts to book</label><div id="plan" style="display:flex;flex-direction:column;gap:8px">${e.plan.map(planRowHTML).join("")}</div>
+      <button class="btn" data-act="add-plan" style="align-self:flex-start;margin-top:6px">+ Add a slot</button>
+      <span class="hint">Slots last 1 hour. Bookings open at 00:30, 4 days ahead.</span></div>
+    <div id="e-warn" class="warnbox" hidden></div>
+    <div id="e-err" class="errbox" hidden></div>
+    <div class="actions"><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="save-acc">${isNew?"Add account":"Save"}</button></div>
+    ${isNew?"":`<button class="btn danger" data-act="del-acc">Delete this account</button>`}`);
+  refreshWarn();
+}
+function readPlan(){
+  return [...document.querySelectorAll("#plan .planrow")].map(r=>({day:r.querySelector('[data-k="day"]').value,hour:+r.querySelector('[data-k="hour"]').value,type:r.querySelector('[data-k="type"]').value}));
+}
+function refreshWarn(){const w=planWarnings(readPlan());const b=$("#e-warn");if(!b)return;b.hidden=!w.length;b.innerHTML=w.map(esc).join("<br>")}
+
+/* ---------- events ---------- */
+async function busy(btn,fn){const t=btn.textContent;btn.disabled=true;btn.textContent="Working…";try{await fn()}finally{if(btn.isConnected){btn.disabled=false;btn.textContent=t}}}
+document.addEventListener("click",async ev=>{
+  const b=ev.target.closest("button");if(!b)return;
+  if(b.dataset.tab){tab=b.dataset.tab;render();window.scrollTo(0,0);return}
+  if(b.dataset.edit){openEditor(config.accounts.find(a=>a.id===b.dataset.edit));return}
+  const act=b.dataset.act;if(!act)return;
+  try{switch(act){
+    case "connect":{
+      settings.repo=$("#s-repo").value.trim();settings.token=$("#s-token").value.trim();
+      await busy(b,async()=>{try{await loadAll();saveSettings();tab="summary";render()}catch(e){config=null;const x=$("#s-err");x.hidden=false;x.textContent=e.status===401?"That key was refused. Check you copied it fully.":e.status===404?"Repository not found, or the key has no access to it.":e.message}});
+      break;}
+    case "add": openEditor(null); break;
+    case "close": closeSheet(); break;
+    case "add-plan": $("#plan").insertAdjacentHTML("beforeend",planRowHTML({day:"tue",hour:12,type:"couvert"},Date.now()));refreshWarn();break;
+    case "rm-plan": b.closest(".planrow").remove();refreshWarn();break;
+    case "save-acc":{
+      const e=editing, isNew=!config.accounts.some(a=>a.id===e.id);
+      e.label=$("#e-label").value.trim();e.username=$("#e-user").value.trim();e.partner=$("#e-partner").value.trim();
+      e.active=$("#e-active").checked;e.plan=readPlan();
+      const pass=$("#e-pass").value;const err=$("#e-err");
+      const fail=m=>{err.hidden=false;err.textContent=m};
+      if(!e.label||!e.username)return fail("Enter a name and the Premier Service login.");
+      if(isNew&&!pass)return fail("Enter the account's password.");
+      if(!e.partner)return fail("Enter the partner's name.");
+      await busy(b,async()=>{
+        if(pass) await setSecret("PS_"+e.id,psHash(e.username,pass));
+        const i=config.accounts.findIndex(a=>a.id===e.id);
+        if(i>=0)config.accounts[i]=e;else config.accounts.push(e);
+        await saveConfig((isNew?"Add ":"Update ")+"account "+e.id);
+        closeSheet();toast(isNew?"Account added":"Saved");render();
+        if(isNew) runRobot("sync").catch(()=>{});
+      });
+      break;}
+    case "del-acc":{
+      if(!b.classList.contains("armed")){b.classList.add("armed");b.textContent="Tap again to delete";setTimeout(()=>{if(b.isConnected){b.classList.remove("armed");b.textContent="Delete this account"}},3000);return}
+      const id=editing.id;
+      await busy(b,async()=>{
+        config.accounts=config.accounts.filter(a=>a.id!==id);
+        await saveConfig("Delete account "+id);
+        await gh("/actions/secrets/PS_"+id,{method:"DELETE"}).catch(()=>{});
+        closeSheet();toast("Account deleted");render();
+      });
+      break;}
+    case "run-sync": await busy(b,async()=>{await runRobot("sync");toast("Robot started. Results in 1–2 minutes.");setTimeout(()=>reload(true),90000)}); break;
+    case "reload": await busy(b,()=>reload()); break;
+    case "new-topic":{
+      const a="abcdefghijkmnpqrstuvwxyz23456789";let t="tcpr-";for(let i=0;i<14;i++)t+=a[Math.floor(Math.random()*a.length)];
+      config.ntfy_topic=t;await busy(b,()=>saveConfig("Set alert channel"));render();break;}
+    case "copy-topic": try{await navigator.clipboard.writeText(config.ntfy_topic);toast("Copied")}catch(e){toast(config.ntfy_topic)} break;
+    case "test-ntfy": await busy(b,async()=>{await fetch("https://ntfy.sh/",{method:"POST",body:JSON.stringify({topic:config.ntfy_topic,title:"Court Robot",message:"Test alert: notifications work.",tags:["tennis"]})});toast("Test alert sent")}); break;
+    case "disconnect":
+      if(!b.classList.contains("armed")){b.classList.add("armed");b.textContent="Tap again to disconnect";return}
+      settings.token="";saveSettings();config=null;render();break;
+  }}catch(e){toast(e.message||"Something went wrong");console.error(e)}
+});
+document.addEventListener("change",e=>{if(e.target.closest("#plan"))refreshWarn()});
+$("#scrim").addEventListener("click",closeSheet);
+async function reload(quiet){try{await loadAll();render();if(!quiet)toast("Up to date")}catch(e){toast(e.message)}}
+
+(async function init(){
+  render();
+  if(settings.token){try{await loadAll()}catch(e){if(e.status===401){settings.token="";saveSettings()}toast(e.message)}render()}
+  setInterval(()=>{if(settings.token&&config&&document.visibilityState==="visible"&&!$("#sheet").classList.contains("on"))reload(true)},120000);
+})();
+})();
+</script>
+</body>
+</html>
