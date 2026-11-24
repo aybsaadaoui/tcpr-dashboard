@@ -349,7 +349,7 @@ function renderSummary(){
       <div class="s">${esc(playersLabel(b))}</div></div>
       ${cs==="pending"?`<span class="pill cxl">Cancelling…</span>`:`<span class="pill ${pk?"peak":"offpeak"}">${pk?"Peak":"Off-peak"}</span>`}</button>`}).join("")}</div>
       <p class="small muted" style="margin:0">Tap a booking to cancel it.</p>`;
-  } else h+=`<div class="card empty"><p>No bookings yet. Add an account and its weekly plan; the robot books each night at 00:01.</p></div>`;
+  } else h+=`<div class="card empty"><p>No bookings yet. Add an account and its weekly plan; the robot books each night soon after 00:01.</p></div>`;
   if(alerts.length){
     h+=`<h2>Alerts</h2><div class="list">${alerts.map(e=>`<div class="event"><span class="dot ${esc(e.kind)}"></span><div><div>${esc(accLabel(e.account))}: ${esc(e.text)}</div><div class="when">${esc(ago(e.t))}</div></div></div>`).join("")}</div>`;
   }
@@ -386,7 +386,7 @@ function renderSettings(){
       :`<p style="margin:0" class="muted">No alert channel yet.</p><button class="btn primary" data-act="new-topic">Create alert channel</button>`}
   </div>
   <h2>Robot</h2><div class="card" style="display:flex;flex-direction:column;gap:10px">
-    <div class="small">Books every night at 00:01 for the day that opens, and checks every hour from about 7h to 22h for courts that free up.</div>
+    <div class="small">Books every night soon after 00:01 for the day that opens (GitHub may start it up to about an hour later), and checks roughly every hour from 7h to 22h for courts that free up.</div>
     <div class="small muted">Recent runs:</div>
     ${runs.length?runs.map(r=>`<div class="small">${esc(new Date(r.created_at).toLocaleString("fr-FR",{weekday:"short",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}))} · ${esc(r.status==="completed"?(r.conclusion==="success"?"OK":r.conclusion):"running")}</div>`).join(""):`<div class="small muted">None yet.</div>`}
     <div class="actions"><button class="btn" data-act="reload">Reload data</button></div>
